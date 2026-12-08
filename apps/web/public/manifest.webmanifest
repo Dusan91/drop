@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "DROP",
+  "short_name": "DROP",
+  "description": "A private space for your notes and files.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f0f3fa",
+  "theme_color": "#f0f3fa",
+  "icons": [
+    { "src": "/icons/drop-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/drop-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

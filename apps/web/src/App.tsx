@@ -1,0 +1,152 @@
+import { useEffect, useRef, useState } from "react";
+import type { MouseEvent } from "react";
+import { useDeviceSettings } from "./device-settings";
+import { NewDropComposer } from "./DropComposer";
+import { DropTimeline } from "./DropTimeline";
+import { Favorites } from "./Favorites";
+import { Settings } from "./Settings";
+import { SyncStatus } from "./SyncPanels";
+import { useSync } from "./use-sync";
+
+const routes = {
+  "/": {
+    title: "Drops",
+    description: "All your notes and files in one place.",
+    icon: "drops",
+    emptyTitle: "No Drops to show",
+    emptyDescription: "Send your first note, link, code snippet, or file."
+  },
+  "/favorites": {
+    title: "Favorites",
+    description: "Keep the Drops you reach for most close at hand.",
+    icon: "star"
+  },
+  "/quick-drop": {
+    title: "Quick Drop",
+    description: "A place to capture a note or file quickly.",
+    icon: "plus"
+  },
+  "/settings": {
+    title: "Settings",
+    description: "Make DROP feel at home on this device.",
+    icon: "settings"
+  }
+} satisfies Record<string, Page>;
+
+type IconName = "drops" | "star" | "plus" | "settings";
+type Page = { title: string; description: string; icon: IconName; emptyTitle?: string; emptyDescription?: string };
+
+const icons: Record<IconName, string> = {
+  drops: "M4 7h16v13H4z M3 4h18v3H3z M10 11h4",
+  star: "m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z",
+  plus: "M12 5v14 M5 12h14",
+  settings: "M4 7h16 M4 12h16 M4 17h16 M8 5v4 M16 10v4 M10 15v4"
+};
+
+function Icon({ name }: { name: IconName }) {
+  return (
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+      <path d={icons[name]} />
+    </svg>
+  );
+}
+
+function panelFor(path: string): Page & { active: string | null; exact: boolean } {
+  for (const [href, page] of Object.entries(routes)) {
+    if (path === href) return { ...page, active: href, exact: true };
+  }
+  if (/^\/folders\/[^/]+$/.test(path)) {
+    return { title: "Folder", description: "Browse Drops in this folder.", icon: "drops", emptyTitle: "This folder is unavailable.", active: "/", exact: false };
+  }
+  if (/^\/drops\/[^/]+$/.test(path)) {
+    return { title: "Drop", description: "View a saved note or file.", icon: "drops", emptyTitle: "This Drop is unavailable.", active: "/", exact: false };
+  }
+  return { title: "Page not found", description: "Choose a destination from the navigation.", icon: "drops", active: null, exact: false };
+}
+
+function currentPath() {
+  return location.pathname.replace(/\/$/, "") || "/";
+}
+
+export function App() {
+  const [path, setPath] = useState(currentPath);
+  const sync = useSync();
+  const deviceSettings = useDeviceSettings();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousPath = useRef(path);
+  const page = panelFor(path);
+
+  useEffect(() => {
+    function onHistoryChange() {
+      setPath(currentPath());
+    }
+    window.addEventListener("popstate", onHistoryChange);
+    return () => window.removeEventListener("popstate", onHistoryChange);
+  }, []);
+
+  useEffect(() => {
+    document.title = `${page.title} · DROP`;
+    if (previousPath.current !== path) {
+      previousPath.current = path;
+      window.scrollTo(0, 0);
+      heading.current?.focus({ preventScroll: true });
+    }
+  }, [page.title, path]);
+
+  function navigate(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    const href = event.currentTarget.pathname;
+    if (href !== location.pathname || location.search || location.hash) {
+      history.pushState(null, "", href);
+      setPath(currentPath());
+    }
+  }
+
+  return (
+    <div className="shell">
+      <a className="skip-link" href="#main-content">Skip to content</a>
+      <div className="shell-sidebar">
+        <header className="brand">
+          <img src="/icons/drop.svg" alt="" width="36" height="36" />
+          <span>DROP</span>
+        </header>
+        <nav className="primary-nav glass" aria-label="Primary navigation">
+          {Object.entries(routes).map(([href, route]) => (
+            <a key={href} href={href} onClick={navigate}
+              aria-current={page.active === href ? (page.exact ? "page" : "location") : undefined}>
+              <Icon name={route.icon} />
+              <span>{route.title}</span>
+            </a>
+          ))}
+        </nav>
+      </div>
+      <main id="main-content" tabIndex={-1}>
+        <div className="main-inner">
+          <header className="page-header">
+            <h1 ref={heading} tabIndex={-1}>{page.title}</h1>
+            <p>{page.description}</p>
+          </header>
+          <SyncStatus sync={sync} />
+          {page.active === "/favorites" && <Favorites sync={sync} navigate={navigate} />}
+          {page.active === "/settings" && <Settings online={sync.connection !== "offline"} {...deviceSettings} />}
+          <div hidden={path !== "/" && path !== "/quick-drop"}>
+            <NewDropComposer sync={sync} deviceName={deviceSettings.deviceName} />
+          </div>
+          {page.emptyTitle && (
+            <DropTimeline path={path} sync={sync}>
+              <section className="glass empty-panel" aria-labelledby="empty-heading">
+                <div className="empty-icon"><Icon name={page.icon} /></div>
+                <h2 id="empty-heading">{page.emptyTitle}</h2>
+                {page.emptyDescription && <p>{page.emptyDescription}</p>}
+              </section>
+            </DropTimeline>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

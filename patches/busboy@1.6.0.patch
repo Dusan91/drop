@@ -1,0 +1,92 @@
+diff --git a/lib/index.js b/lib/index.js
+index 873272d93cf34c7d3c973a8204a23f479c36655c..d93c567d3cab2dd33869fc453ee362fd583c037c 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -15,6 +15,7 @@ function getInstance(cfg) {
+ 
+     const instanceCfg = {
+       limits: cfg.limits,
++      rawFields: cfg.rawFields === true,
+       headers,
+       conType,
+       highWaterMark: undefined,
+diff --git a/lib/types/multipart.js b/lib/types/multipart.js
+index cc0d7bb6638a12cb0572c95d515a10d6ddbb68cb..4a0c0431f6a3e88a12928dc2d964707124f9c465 100644
+--- a/lib/types/multipart.js
++++ b/lib/types/multipart.js
+@@ -233,6 +233,8 @@ class Multipart extends Writable {
+       throw new Error('Multipart: Boundary not found');
+ 
+     const boundary = cfg.conType.params.boundary;
++    if (boundary.length > 70)
++      throw new Error('Multipart: Boundary too long');
+     const paramDecoder = (typeof cfg.defParamCharset === 'string'
+                             && cfg.defParamCharset
+                           ? getDecoder(cfg.defParamCharset)
+@@ -273,6 +275,9 @@ class Multipart extends Writable {
+     this._fileStream = undefined;
+     this._complete = false;
+     let fileSize = 0;
++    let totalFileBytes = 0;
++    let totalBodyBytes = -BUF_CRLF.length;
++    const framingLimit = limits && limits.framingSize;
+ 
+     let field;
+     let fieldSize = 0;
+@@ -473,6 +478,7 @@ retrydata:
+             }
+ 
+             fileSize += chunk.length;
++            totalFileBytes += chunk.length;
+             if (fileSize === fileSizeLimit) {
+               if (chunk.length > 0)
+                 this._fileStream.push(chunk);
+@@ -517,21 +523,8 @@ retrydata:
+           this._fileStream.push(null);
+           this._fileStream = null;
+         } else if (field !== undefined) {
+-          let data;
+-          switch (field.length) {
+-            case 0:
+-              data = '';
+-              break;
+-            case 1:
+-              data = convertToUTF8(field[0], partCharset, 0);
+-              break;
+-            default:
+-              data = convertToUTF8(
+-                Buffer.concat(field, fieldSize),
+-                partCharset,
+-                0
+-              );
+-          }
++          const bytes = field.length === 1 ? field[0] : Buffer.concat(field, fieldSize);
++          const data = cfg.rawFields ? bytes : convertToUTF8(bytes, partCharset, 0);
+           field = undefined;
+           fieldSize = 0;
+           this.emit(
+@@ -550,6 +543,12 @@ retrydata:
+       }
+     };
+     this._bparser = new StreamSearch(`\r\n--${boundary}`, ssCb);
++    this._framingExceeded = (length, complete) => {
++      totalBodyBytes += length;
++      const pendingBoundaryBytes = complete ? 0 : boundary.length + 4;
++      return typeof framingLimit === 'number'
++        && totalBodyBytes - totalFileBytes > framingLimit + pendingBoundaryBytes;
++    };
+ 
+     this._writecb = null;
+     this._finalcb = null;
+@@ -565,6 +564,11 @@ retrydata:
+   _write(chunk, enc, cb) {
+     this._writecb = cb;
+     this._bparser.push(chunk, 0);
++    if (this._framingExceeded(chunk.length, this._complete)) {
++      this.emit('framingLimit');
++      this.destroy(new Error('Multipart framing limit exceeded'));
++      return;
++    }
+     if (this._writecb)
+       callAndUnsetCb(this);
+   }

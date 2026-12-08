@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+
+onlyBuiltDependencies:
+  - esbuild
+patchedDependencies:
+  busboy@1.6.0: patches/busboy@1.6.0.patch
