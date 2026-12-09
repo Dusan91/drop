@@ -40,6 +40,14 @@ body {
   min-height: 100dvh;
 }
 
+.shell-drop-home {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: clip;
+}
+
 .glass {
   border: 1px solid var(--border);
   background: var(--surface);
@@ -107,8 +115,56 @@ body {
   padding: clamp(2rem, 7vw, 5.5rem) clamp(1.5rem, 5vw, 4rem);
 }
 
+.main-inner.drop-home {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  padding-block: clamp(0.75rem, 3.5vh, 2rem) 0;
+}
+
+.drop-home > :is(.drop-timeline-scroll, .empty-panel) {
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 0;
+}
+
+.drop-home > .empty-panel {
+  align-content: safe center;
+  overflow-y: auto;
+}
+
+.drop-home > .sync-panel {
+  max-height: 24%;
+  overflow-y: auto;
+}
+
 .page-header {
   margin-bottom: 1.75rem;
+}
+
+.drop-home > .page-header,
+.drop-find {
+  flex: none;
+  margin-bottom: 0.75rem;
+}
+
+.drop-find input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.drop-find[hidden] {
+  display: none;
+}
+
+.drop-home-actions:not([hidden]) {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.drop-home-actions button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .page-header h1 {
@@ -232,6 +288,17 @@ body {
   margin-bottom: 1rem;
 }
 
+.drop-composer-below {
+  min-height: 0;
+  flex: 0 1 auto;
+  margin-block-start: 0.75rem;
+  overflow-y: auto;
+}
+
+.drop-composer-below .drop-composer {
+  margin-bottom: 0;
+}
+
 .drop-composer .settings-field {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -259,6 +326,28 @@ body {
   gap: 0.45rem 0.75rem;
 }
 
+.drop-actions-end {
+  justify-content: flex-end;
+}
+
+.drop-icon-button {
+  display: inline-grid;
+  min-width: 2.75rem;
+  place-items: center;
+}
+
+.drop-icon-button[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.attachment-preview {
+  justify-self: start;
+  max-width: min(100%, 12rem);
+  max-height: 9rem;
+  height: auto;
+  border-radius: 0.65rem;
+}
+
 .drop-send,
 .drop-delivery,
 .drop-actions [aria-pressed="true"] {
@@ -269,6 +358,18 @@ body {
 .drop-timeline {
   display: grid;
   gap: 0.75rem;
+}
+
+.drop-timeline-scroll {
+  max-height: clamp(12rem, 48vh, 34rem);
+  max-height: clamp(12rem, 48dvh, 34rem);
+  overflow-y: auto;
+  border-radius: 1.25rem;
+}
+
+.drop-timeline-scroll:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .drop-message {
@@ -293,8 +394,30 @@ body {
 }
 
 .drop-delivery {
+  display: inline-flex;
+  align-items: center;
   padding: 0.1rem 0.65rem;
   border-radius: 1rem;
+}
+
+.drop-content {
+  display: grid;
+  min-width: 0;
+  gap: 0.6rem;
+  padding: clamp(0.75rem, 2.5vw, 1rem);
+  border: 1px solid var(--border);
+  border-radius: 0.9rem;
+  background: linear-gradient(
+    145deg,
+    light-dark(rgb(255 255 255 / 78%), rgb(87 110 170 / 26%)),
+    light-dark(rgb(213 225 255 / 58%), rgb(12 21 41 / 45%))
+  );
+  box-shadow: inset 0 1px 0 light-dark(rgb(255 255 255 / 88%), rgb(208 220 255 / 14%));
+}
+
+.drop-content .drop-attachment-name {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .drop-markdown {
@@ -400,13 +523,6 @@ body {
   gap: 0.75rem;
 }
 
-.favorite-original {
-  display: inline-block;
-  margin-top: 0.5rem;
-  color: var(--accent);
-  text-decoration: underline;
-}
-
 .storage-panel p {
   margin-top: 0;
 }
@@ -443,8 +559,8 @@ body {
 
 :focus-visible,
 .page-header h1:focus {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
+  outline: 0;
+  outline-offset: 0;
 }
 
 .skip-link {
@@ -474,8 +590,40 @@ body {
     padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
   }
 
+  .shell-drop-home {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  }
+
+  .shell-drop-home .shell-sidebar {
+    display: contents;
+  }
+
+  .shell-drop-home .brand {
+    grid-row: 1;
+  }
+
+  .shell-drop-home > main {
+    grid-row: 2;
+  }
+
+  .drop-home > .page-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.5rem;
+  }
+
+  .drop-home > .page-header p {
+    grid-column: 1 / -1;
+  }
+
   .shell-sidebar {
     position: static;
+  }
+
+  .shell-sidebar,
+  .shell-drop-home .brand {
     padding: calc(1.25rem + env(safe-area-inset-top))
       max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
   }
@@ -488,12 +636,24 @@ body {
     padding: 2rem max(1rem, env(safe-area-inset-right)) 1rem max(1rem, env(safe-area-inset-left));
   }
 
+  .favorites-filters :is(input, select) {
+    min-width: 0;
+    width: 100%;
+  }
+
   .primary-nav {
     position: fixed;
     z-index: 1;
     inset: auto max(0.5rem, env(safe-area-inset-right))
       calc(0.5rem + env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .shell-drop-home .primary-nav {
+    position: static;
+    grid-row: 3;
+    margin: 0.5rem max(0.5rem, env(safe-area-inset-right)) 0
+      max(0.5rem, env(safe-area-inset-left));
   }
 
   .primary-nav a {
@@ -508,8 +668,52 @@ body {
   }
 }
 
+@media (max-height: 42rem) {
+  .main-inner.drop-home {
+    padding-block-start: 0.5rem;
+  }
+
+  .drop-home .page-header h1 {
+    font-size: 1.9rem;
+  }
+
+  .drop-home > .page-header,
+  .drop-find {
+    margin-bottom: 0.45rem;
+  }
+
+  .drop-composer-below {
+    margin-block-start: 0.45rem;
+  }
+
+  .drop-composer-below .drop-composer {
+    gap: 0.5rem;
+    padding: 0.65rem;
+  }
+
+  .drop-composer-below textarea {
+    height: 3rem;
+    resize: none;
+  }
+
+  .drop-composer-below small {
+    display: none;
+  }
+}
+
 @media (max-width: 31rem) {
   .settings-panel {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .favorites-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  .favorites-filters .settings-field:has(select) {
+    grid-column: 1 / -1;
+    justify-self: start;
+    max-width: 100%;
   }
 }

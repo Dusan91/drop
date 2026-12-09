@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchAttachment, prepareAttachment } from "./sync-api";
 import { putDrop } from "./favorites-model";
 import { editBase, entityKey, outboxFailures, project } from "./sync-model";
@@ -47,16 +47,21 @@ export function useSync() {
     }
   }
 
-  async function openAttachment(id: string, storeId = view.store?.storeId) {
+  const activeStoreId = view.store?.storeId;
+  const openAttachment = useCallback(async (
+    id: string,
+    storeId = activeStoreId,
+    options?: { signal: AbortSignal; cache: boolean }
+  ) => {
     if (!storeId) return null;
     const saved = await readFile(storeId, id);
     if (saved) return saved;
-    if (!navigator.onLine || storeId !== view.store?.storeId) return null;
-    const blob = await fetchAttachment(storeId, id);
-    // Downloaded bytes are optional; a failed cache write must not block an open.
-    void cacheFile(storeId, id, blob).catch(() => {});
+    if (!navigator.onLine || storeId !== activeStoreId || options?.signal.aborted) return null;
+    const blob = await fetchAttachment(storeId, id, options?.signal);
+    // Previews can read existing offline copies without saving another file.
+    if (options?.cache !== false) void cacheFile(storeId, id, blob).catch(() => {});
     return blob;
-  }
+  }, [activeStoreId]);
 
   async function resolve(entry: OutboxEntry, action: "copy" | "overwrite" | "unfile", replacement?: File) {
     setQueueError("");

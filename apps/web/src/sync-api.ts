@@ -52,8 +52,8 @@ export async function uploadAttachment(storeId: string, { id, meta, blob }: Atta
   if (result.attachmentId !== id) throw new Error("The server returned a receipt for a different file.");
 }
 
-export async function fetchAttachment(storeId: string, id: string) {
-  return (await request(`/attachments/${id}/content?storeId=${storeId}`, new AbortController().signal)).blob();
+export async function fetchAttachment(storeId: string, id: string, signal = new AbortController().signal) {
+  return (await request(`/attachments/${id}/content?storeId=${storeId}`, signal)).blob();
 }
 
 export async function prepareAttachment(file: File): Promise<Attachment> {

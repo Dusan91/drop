@@ -68,6 +68,7 @@ export default defineConfig({
     host,
     port: webPort,
     strictPort: true,
+    allowedHosts: ["dusans-macbook-pro.tail2eb84c.ts.net"],
     proxy: {
       "^/api(?:/|\\?|$)": {
         target: `http://${host}:${apiPort}`,

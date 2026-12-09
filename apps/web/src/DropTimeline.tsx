@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { AttachmentPreview } from "./AttachmentPreview";
 import { downloadAttachment } from "./download-attachment";
+import { DropActionButton } from "./DropActionIcon";
 import { DropComposer } from "./DropComposer";
 import { DropMarkdown } from "./DropMarkdown";
 import { putDrop } from "./favorites-model";
@@ -12,29 +14,67 @@ type Sync = ReturnType<typeof useSync>;
 
 const sentTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-export function DropTimeline({ path, sync, children }: { path: string; sync: Sync; children: ReactNode }) {
+export function DropTimeline({ path, sync, query, children }: {
+  path: string; sync: Sync; query: string; children: ReactNode
+}) {
   const [section, id] = path.slice(1).split("/");
-  if (section === "folders" && sync.entities.get(entityKey({ type: "folder", id }))?.deleted !== false) return children;
+  const search = query.trim().toLowerCase();
+  const storeId = sync.store?.storeId;
+  const scrollable = section !== "drops";
+  const viewportRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
 
   const localCreates = new Map<string, number>();
   const failed = new Set<string>();
   for (const entry of sync.outbox) {
     const { mutation, sequence } = entry;
-    if (mutation.type !== "item" || mutation.storeId !== sync.store?.storeId) continue;
+    if (mutation.type !== "item" || mutation.storeId !== storeId) continue;
     if (sync.failures.has(mutation.mutationId)) failed.add(mutation.id);
     else if (mutation.baseRev === 0) localCreates.set(mutation.id, sequence);
   }
   const drops = [...sync.entities.values()].filter((entity) => entity.type === "item" && !entity.deleted)
     .filter((item) => section === "" || (section === "folders" && item.data.folderId === id) ||
       (section === "drops" && item.id === id))
-    .sort((a, b) => (localCreates.get(b.id) ?? -1) - (localCreates.get(a.id) ?? -1) ||
-      (b.data.createdAt ?? "").localeCompare(a.data.createdAt ?? "") || a.id.localeCompare(b.id));
-  if (!drops.length) return children;
+    .filter(({ data: { text, title, attachmentId } }) => {
+      if (!search || text.toLowerCase().includes(search) || title?.toLowerCase().includes(search)) return true;
+      const attachment = attachmentId && sync.entities.get(entityKey({ type: "attachment", id: attachmentId }));
+      return attachment && attachment.type === "attachment" && !attachment.deleted &&
+        attachment.data.name.toLowerCase().includes(search);
+    })
+    .sort((a, b) => (localCreates.get(a.id) ?? -1) - (localCreates.get(b.id) ?? -1) ||
+      (a.data.createdAt ?? "").localeCompare(b.data.createdAt ?? "") || b.id.localeCompare(a.id));
+  const folderExists = section !== "folders" || sync.entities.get(entityKey({ type: "folder", id }))?.deleted === false;
+  const hasDrops = folderExists && drops.length > 0;
+
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const content = contentRef.current;
+    if (!scrollable || !hasDrops || !viewport || !content) return;
+
+    followLatest.current = true;
+    const scrollToLatest = () => {
+      if (followLatest.current) viewport.scrollTop = viewport.scrollHeight;
+    };
+    scrollToLatest();
+    const observer = new ResizeObserver(scrollToLatest);
+    observer.observe(content);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [path, search, storeId, scrollable, hasDrops]);
+
+  if (!hasDrops) return children;
 
   return (
-    <section className="drop-timeline" aria-label="Drops timeline">
-      {drops.map((item) => <DropMessage key={`${sync.store?.storeId}:${item.id}`} item={item} sync={sync}
-        failed={failed.has(item.id)} local={localCreates.has(item.id)} />)}
+    <section className={scrollable ? "drop-timeline-scroll" : undefined} aria-label="Drops timeline"
+      ref={viewportRef} tabIndex={scrollable ? 0 : undefined} onScroll={scrollable ? ({ currentTarget }) => {
+        const { scrollHeight, scrollTop, clientHeight } = currentTarget;
+        followLatest.current = scrollHeight - scrollTop - clientHeight <= 24;
+      } : undefined}>
+      <div className="drop-timeline" ref={contentRef}>
+        {drops.map((item) => <DropMessage key={`${storeId}:${item.id}`} item={item} sync={sync}
+          failed={failed.has(item.id)} local={localCreates.has(item.id)} />)}
+      </div>
     </section>
   );
 }
@@ -51,7 +91,8 @@ function DropMessage({ item, sync, failed, local }: { item: LiveDrop; sync: Sync
   const [manualCopy, setManualCopy] = useState<string>();
   const { text, title, attachmentId, favorite, createdAt, authorDeviceLabel } = item.data;
   const attachment = attachmentId && sync.entities.get(entityKey({ type: "attachment", id: attachmentId }));
-  const fileName = attachment && attachment.type === "attachment" && !attachment.deleted ? attachment.data.name : undefined;
+  const file = attachment && attachment.type === "attachment" && !attachment.deleted ? attachment : undefined;
+  const fileName = file?.data.name;
   const sources = sync.sources.get(entityKey(item));
   const expectedBase = editBase(item, sources);
   const stale = editing !== undefined && editing.expectedBase !== expectedBase;
@@ -96,7 +137,13 @@ function DropMessage({ item, sync, failed, local }: { item: LiveDrop; sync: Sync
         <span>{authorDeviceLabel ?? "Unnamed device"}</span>
         {createdAt ? <time dateTime={createdAt}>{sentTime.format(new Date(createdAt))}</time> :
           <span>{local ? "Not yet sent" : "Sent time unavailable"}</span>}
-        <span className="drop-delivery">{delivery}</span>
+        <span className="drop-delivery">{delivery === "Sent" ? (
+          <svg role="img" aria-label="Sent" width="14" height="14" viewBox="0 0 16 16" fill="none"
+            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <title>Sent</title>
+            <path d="m3.5 8 3 3 6-6" />
+          </svg>
+        ) : delivery}</span>
       </header>
       {title && <h2>{title}</h2>}
       {editing ? (
@@ -112,27 +159,28 @@ function DropMessage({ item, sync, failed, local }: { item: LiveDrop; sync: Sync
             return Boolean(saved);
           }} />
       ) : <>
-        {text && <DropMarkdown text={text} />}
-        {attachmentId && <div>
-          <button className="settings-button" type="button" disabled={!fileName}
-            onClick={() => fileName && void download(attachmentId, fileName)}>
-            {fileName ? `Download ${fileName}` : "Attachment unavailable"}
-          </button>
+        {(text || attachmentId) && <div className="drop-content">
+          {text && <DropMarkdown text={text} />}
+          {file && sync.store && <AttachmentPreview key={`${sync.store.storeId}:${file.id}`}
+            id={file.id} file={file.data} storeId={sync.store.storeId}
+            connection={sync.connection} openAttachment={sync.openAttachment} />}
+          {attachmentId && <p className="drop-attachment-name">{fileName ?? "Attachment unavailable"}</p>}
         </div>}
-        <div className="drop-actions">
-          {text && <button className="settings-button" type="button" onClick={() => void copy()}>Copy message</button>}
-          <button className="settings-button" type="button" disabled={!canChange}
+        <div className="drop-actions drop-actions-end">
+          {attachmentId && <DropActionButton icon="download" label={fileName ? `Download ${fileName}` : "Attachment unavailable"}
+            disabled={!fileName} onClick={() => fileName && void download(attachmentId, fileName)} />}
+          {text && <DropActionButton icon="copy" label="Copy message" onClick={() => void copy()} />}
+          <DropActionButton icon="edit" label="Edit" disabled={!canChange}
             onClick={() => {
               setStatus("");
               setManualCopy(undefined);
               setEditing({ item, expectedBase, fileName: attachmentId ? fileName ?? "Original attachment" : undefined });
-            }}>Edit</button>
-          {Boolean(text.trim()) && <button className="settings-button" type="button" disabled={!canChange}
-            aria-pressed={favorite} onClick={() => void change("favorite")}>
-            {favorite ? "Remove from Favorites" : "Add to Favorites"}
-          </button>}
-          <button className="settings-button" type="button" disabled={!canChange}
-            onClick={() => void change("delete")}>Delete</button>
+            }} />
+          {Boolean(text.trim()) && <DropActionButton icon="favorite"
+            label={favorite ? "Remove from Favorites" : "Add to Favorites"} disabled={!canChange}
+            aria-pressed={favorite} onClick={() => void change("favorite")} />}
+          <DropActionButton icon="delete" label="Delete" disabled={!canChange}
+            onClick={() => void change("delete")} />
         </div>
         {manualCopy !== undefined && <div className="settings-field">
           <textarea aria-label="Message to copy" readOnly value={manualCopy} ref={selectCopyField} />

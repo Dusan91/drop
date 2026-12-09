@@ -5,20 +5,21 @@ import type { useSync } from "./use-sync";
 
 type Sync = ReturnType<typeof useSync>;
 
-export function SyncStatus({ sync }: { sync: Sync }) {
+export function SyncStatus({ sync, showConnected }: { sync: Sync; showConnected: boolean }) {
   const { connection, pending, failures, outbox, sending, store, error, queueError } = sync;
   const status = {
     connecting: "Connecting to your Mac…",
-    connected: "Connected to your Mac.",
+    connected: showConnected ? "Connected to your Mac." : undefined,
     offline: store ? "You’re offline. Saved edits will sync when you reconnect." : "You’re offline. Connect to your Mac to finish setup.",
     unreachable: "Can’t reach your Mac. Saved edits will sync when it’s available."
   }[connection];
+  const pendingStatus = pending > 0 ? `${pending} ${pending === 1 ? "edit" : "edits"} ${sending ? "syncing" : "pending"}.` : undefined;
   return (
     <>
       <div role="status">
-        <p className="offline-note">
-          {status} {pending > 0 && `${pending} ${pending === 1 ? "edit" : "edits"} ${sending ? "syncing" : "pending"}.`} {error}
-        </p>
+        {(status || pendingStatus || error) && (
+          <p className="offline-note">{status} {pendingStatus} {error}</p>
+        )}
         {queueError && <p className="offline-note">{queueError}</p>}
       </div>
       {connection === "unreachable" && <button className="settings-button" type="button" onClick={sync.reconnect}>Reconnect</button>}

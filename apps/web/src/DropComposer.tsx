@@ -156,7 +156,7 @@ export function DropComposer({ ready, initialText = "", existingFile, requiresTe
       </div>}
       {existingFile && !keepAttachment && !file && <button className="settings-button" type="button" disabled={saving}
         onClick={() => setKeepAttachment(true)}>Keep original attachment</button>}
-      <div className="drop-actions">
+      <div className="drop-actions drop-actions-end">
         <button className="settings-button drop-send" type="submit"
           disabled={!ready || saving || (!text.trim() && !file && !keepAttachment)}>
           {saving ? "Saving…" : onCancel ? "Save changes" : "Send Drop"}

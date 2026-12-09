@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, MouseEvent } from "react";
 import { folderDataSchema, itemDataSchema } from "@drop/contracts";
+import { AttachmentPreview } from "./AttachmentPreview";
 import { downloadAttachment } from "./download-attachment";
+import { DropActionButton, DropActionIcon } from "./DropActionIcon";
 import { DropMarkdown } from "./DropMarkdown";
 import { filterFavorites, putDrop } from "./favorites-model";
 import type { FavoriteSort, LiveDrop, LiveFolder } from "./favorites-model";
@@ -111,31 +113,39 @@ export function Favorites({ sync, navigate }: {
       {items.length ? items.map((item) => {
         const placement = folders.find(({ id }) => id === item.data.folderId);
         const attachment = item.data.attachmentId && sync.entities.get(entityKey({ type: "attachment", id: item.data.attachmentId }));
+        const file = attachment && attachment.type === "attachment" && !attachment.deleted ? attachment : undefined;
         const sources = sync.sources.get(entityKey(item));
         const pending = sources?.at(-1);
         const expectedBase = editBase(item, sources);
         return (
           <article className="glass settings-panel favorites-panel" key={item.id}>
             <div>
-              <h2>{item.data.title ?? "Untitled Favorite"}</h2>
+              <h2>{item.data.title ?? "Favorite"}</h2>
               <p>{placement ? <FolderName folder={placement} /> : "Uncategorized"}
                 {pending && (pending === sync.sending ? " · Syncing" : " · Pending sync")}</p>
-              <DropMarkdown text={item.data.text} />
-              <a className="favorite-original" href={`/drops/${item.id}`} onClick={navigate}>Open original Drop</a>
             </div>
-            <div className="favorites-actions">
-              {attachment && attachment.type === "attachment" && !attachment.deleted &&
-                <button className="settings-button" type="button" onClick={async () => {
-                  setStatus("");
-                  setStatus(await downloadAttachment(sync.openAttachment, attachment.id, attachment.data.name));
-                }}>Download {attachment.data.name}</button>}
-              <button className="settings-button" type="button" onClick={() => void copyText(item.data.text)}>Copy text</button>
-              <button className="settings-button" type="button" disabled={Boolean(editor)}
-                onClick={() => setEditor({ kind: "edit", storeId, item, expectedBase })}>Edit</button>
-              <button className="settings-button" type="button" disabled={Boolean(editor)}
-                onClick={() => setEditor({ kind: "move", storeId, item, expectedBase })}>Move</button>
-              <button className="settings-button" type="button" disabled={Boolean(removing) || Boolean(editor)}
-                onClick={() => void removeFavorite(item)}>Remove Favorite</button>
+            <div className="drop-content">
+              <DropMarkdown text={item.data.text} />
+              {file && <AttachmentPreview key={`${storeId}:${file.id}`} id={file.id} file={file.data}
+                storeId={storeId} connection={sync.connection} openAttachment={sync.openAttachment} />}
+              {file && <p className="drop-attachment-name">{file.data.name}</p>}
+            </div>
+            <div className="favorites-actions drop-actions-end">
+              <a className="settings-button drop-icon-button" href={`/drops/${item.id}`}
+                aria-label="Open original Drop" title="Open original Drop" onClick={navigate}>
+                <DropActionIcon name="link" />
+              </a>
+              {file && <DropActionButton icon="download" label={`Download ${file.data.name}`} onClick={async () => {
+                setStatus("");
+                setStatus(await downloadAttachment(sync.openAttachment, file.id, file.data.name));
+              }} />}
+              <DropActionButton icon="copy" label="Copy text" onClick={() => void copyText(item.data.text)} />
+              <DropActionButton icon="edit" label="Edit" disabled={Boolean(editor)}
+                onClick={() => setEditor({ kind: "edit", storeId, item, expectedBase })} />
+              <DropActionButton icon="move" label="Move" disabled={Boolean(editor)}
+                onClick={() => setEditor({ kind: "move", storeId, item, expectedBase })} />
+              <DropActionButton icon="unfavorite" label="Remove Favorite" disabled={Boolean(removing) || Boolean(editor)}
+                onClick={() => void removeFavorite(item)} />
             </div>
           </article>
         );

@@ -47,7 +47,8 @@ async function nav(page, name) {
   const link = page.getByRole("navigation").getByRole("link", { name, exact: true });
   if (page === phone) await link.tap();
   else await link.click();
-  await page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
+  const heading = name === "Drops" ? "Drop" : name;
+  await page.getByRole("heading", { name: heading, exact: true, level: 1 }).waitFor();
 }
 async function settled(page) {
   await page.waitForFunction(() => {
