@@ -22,14 +22,16 @@ test("attachment validation enforces the inclusive byte limit", () => {
   assert.equal(fileMetaSchema.safeParse({ ...meta, name: "nested/file.bin" }).success, false);
 });
 
-test("attachment-only Drops are allowed but cannot become Favorites", () => {
+test("attachment-only Drops can be Favorites, but empty Drops cannot", () => {
   const mutation = {
     storeId: randomUUID(), mutationId: randomUUID(), id: randomUUID(), baseRev: 0,
     type: "item", op: "put",
     data: { text: " ", favorite: false, folderId: null, attachmentId: randomUUID() }
   };
   assert.equal(mutationSchema.safeParse(mutation).success, true);
-  assert.equal(mutationSchema.safeParse({ ...mutation, data: { ...mutation.data, favorite: true } }).success, false);
+  const favorite = { ...mutation.data, favorite: true };
+  assert.equal(mutationSchema.safeParse({ ...mutation, data: favorite }).success, true);
+  assert.equal(mutationSchema.safeParse({ ...mutation, data: { ...favorite, attachmentId: null } }).success, false);
 });
 
 test("shared schemas count code points and reject unknown or invalid data", () => {

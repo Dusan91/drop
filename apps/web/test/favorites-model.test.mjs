@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { filterFavorites, putDrop } from "../src/favorites-model.ts";
-import { project } from "../src/sync-model.ts";
+import { entityKey, project } from "../src/sync-model.ts";
 
 const folder = { type: "folder", id: "folder", rev: 1, deleted: false, data: { name: "Project" } };
 const item = {
@@ -45,4 +45,54 @@ test("removing a Favorite updates the original revision and keeps its content, f
     type: "item", op: "put", id: item.id, baseRev: item.rev,
     data: { text: item.data.text, attachmentId: "file", folderId: folder.id, favorite: false, title: null }
   });
+});
+
+test("a queued file-only star appears in Favorites and a rejected star restores the original Drop", () => {
+  const store = { storeId: "store", cursor: 1 };
+  const fileDrop = { ...item, data: { ...item.data, title: null, text: " ", favorite: false } };
+  const star = {
+    sequence: 1, base: fileDrop, dependencies: [],
+    mutation: { ...putDrop(fileDrop, { favorite: true }), storeId: store.storeId, mutationId: "star-file" }
+  };
+  const replica = { store, confirmed: [folder, fileDrop], outbox: [star] };
+  const visible = project(replica).entities;
+  const all = { ...filters, folder: "all", title: "", content: "" };
+  const [favorite] = filterFavorites(visible.values(), all);
+  assert.equal(favorite, visible.get(entityKey(fileDrop)));
+  assert.equal(favorite.data.text, fileDrop.data.text);
+  assert.equal(favorite.data.attachmentId, fileDrop.data.attachmentId);
+  assert.equal(favorite.data.title, null);
+
+  const failed = project({
+    ...replica, outbox: [{ ...star, failure: { code: "revision_conflict", message: "Stale" } }]
+  }).entities;
+  assert.equal(failed.get(entityKey(fileDrop)), fileDrop);
+  assert.deepEqual(filterFavorites(failed.values(), all), []);
+});
+
+test("repeated file stars stay a single card and a failed removal preserves the Favorite", () => {
+  const store = { storeId: "store", cursor: 1 };
+  const fileDrop = { ...item, data: { ...item.data, text: "", title: null } };
+  const entry = (mutationId, changes, base = fileDrop, sequence = 1) => ({
+    sequence, base, dependencies: [],
+    mutation: { ...putDrop(base, changes), storeId: store.storeId, mutationId }
+  });
+  const filters = { folder: "all", title: "", content: "", sort: "title-asc" };
+  const repeated = project({
+    store, confirmed: [fileDrop],
+    outbox: [entry("star-1", { favorite: true }), entry("star-2", { favorite: true }, fileDrop, 2)]
+  });
+  assert.equal(filterFavorites(repeated.entities.values(), filters).length, 1);
+  assert.equal(repeated.entities.get(entityKey(fileDrop)).data.attachmentId, "file");
+
+  const removal = entry("unstar", { favorite: false, title: null });
+  const replica = { store, confirmed: [fileDrop], outbox: [removal] };
+  assert.deepEqual(filterFavorites(project(replica).entities.values(), filters), []);
+  for (const code of ["revision_conflict", "forbidden", "storage_full"]) {
+    const failed = project({
+      ...replica, outbox: [{ ...removal, failure: { code, message: "Rejected" } }]
+    });
+    assert.deepEqual(filterFavorites(failed.entities.values(), filters), [fileDrop]);
+    assert.equal(failed.entities.get(entityKey(fileDrop)), fileDrop);
+  }
 });

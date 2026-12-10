@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { entityKey, outboxFailures, project } from "../src/sync-model.ts";
+import { entityKey, outboxFailures, project, requeueRejectedFileFavorites } from "../src/sync-model.ts";
 
 const store = { storeId: "store", cursor: 12 };
 const folder = { id: "folder", type: "folder", rev: 1, deleted: false, data: { name: "Folder" } };
@@ -51,4 +51,22 @@ test("failed edits and their dependents don’t override newer authoritative dat
   assert.equal(outboxFailures(replica).get("favorite").code, "store_changed");
   assert.equal(outboxFailures(replica).get("dependent").code, "store_changed");
   assert.equal(project(replica).sources.size, 0);
+});
+
+test("a rejected file-only Favorite is requeued once with its original edit and attachment", () => {
+  const failure = { code: "invalid_data", message: "Invalid mutation data." };
+  const rejected = {
+    ...favorite, attempted: true, failure,
+    mutation: { ...favorite.mutation, data: { ...favorite.mutation.data, text: "", attachmentId: "file" } }
+  };
+  const replica = { store, confirmed: [folder, item], outbox: [rejected] };
+  const [retry] = requeueRejectedFileFavorites(replica);
+  assert.deepEqual(retry, { ...rejected, failure: undefined, retriedFileFavorite: true });
+  assert.equal(outboxFailures({ ...replica, outbox: [retry] }).size, 0);
+  assert.deepEqual(requeueRejectedFileFavorites({ ...replica, outbox: [{ ...retry, failure }] }), []);
+  assert.deepEqual(requeueRejectedFileFavorites({
+    ...replica, outbox: [rejected, { ...favorite, replaces: rejected.mutation.mutationId }]
+  }), []);
+  assert.deepEqual(requeueRejectedFileFavorites({ ...replica, outbox: [{ ...favorite, failure }] }), []);
+  assert.deepEqual(requeueRejectedFileFavorites({ ...replica, store: { storeId: "other-store", cursor: 0 } }), []);
 });

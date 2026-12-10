@@ -364,8 +364,8 @@ export class Persistence {
     const attachments: Entity[] = [];
 
     if (mutation.op === "put" && data) {
-      if (data.favorite && data.text.trim().length === 0) {
-        throw new PersistenceError(422, "invalid_data", "A Favorite requires nonblank Drop text.", { field: "data.text" });
+      if (nextId === null && data.text.trim().length === 0) {
+        throw new PersistenceError(422, "invalid_data", "A Drop needs text or an attachment.", { field: "data.text" });
       }
       if (data.folderId && !this.db.prepare("SELECT 1 FROM folders WHERE id = ? AND deleted = 0").get(data.folderId)) {
         throw new PersistenceError(409, "folder_missing", "The destination folder is unavailable.");

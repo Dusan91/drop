@@ -87,6 +87,8 @@ function testLegacyUpgrade(version, t) {
           } }
         ]
       });
+      assert.deepEqual(db.listFavorites({}), db.getSnapshot().entities.filter(({ type }) => type === "item"));
+      assert.deepEqual(db.listFavorites({ folderId, content: "Legacy" }).map(({ id }) => id), [itemId]);
     } finally {
       db.close();
     }

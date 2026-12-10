@@ -15,6 +15,7 @@ export type OutboxEntry = {
   attempted?: true;
   acknowledgedAt?: number;
   failure?: SyncFailure;
+  retriedFileFavorite?: true;
 };
 
 export type Replica = {
@@ -90,6 +91,21 @@ export function outboxFailures(replica: Replica) {
     }
   }
   return failures;
+}
+
+export function requeueRejectedFileFavorites({ store, outbox }: Replica): OutboxEntry[] {
+  const replaced = new Set(outbox.map(({ replaces }) => replaces));
+  return outbox.flatMap((entry) => {
+    const { mutation, failure } = entry;
+    if (mutation.storeId !== store?.storeId || entry.acknowledgedAt !== undefined || entry.retriedFileFavorite ||
+      replaced.has(mutation.mutationId) || failure?.code !== "invalid_data" ||
+      (failure.message !== "Invalid mutation data." && failure.message !== "A Favorite requires nonblank Drop text.") ||
+      mutation.type !== "item" || mutation.op !== "put" ||
+      !mutation.data.favorite || !mutation.data.attachmentId || mutation.data.text.trim()) return [];
+
+    // Replay the same edit now that file-only Favorites are valid. Keep its ID, revision, and staged file.
+    return [{ ...entry, failure: undefined, retriedFileFavorite: true }];
+  });
 }
 
 export function canRetry(code: string) {

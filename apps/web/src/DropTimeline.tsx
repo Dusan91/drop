@@ -124,7 +124,10 @@ function DropMessage({ item, sync, failed, local }: { item: LiveDrop; sync: Sync
       if (action === "delete") {
         await sync.queue({ type: "item", id: item.id, baseRev: item.rev, op: "delete", data: null }, undefined, { expectedBase });
       } else {
-        await sync.queue(putDrop(item, favorite ? { favorite: false, title: null } : { favorite: true }), undefined, { expectedBase });
+        const edit = putDrop(item, favorite ? { favorite: false, title: null } : { favorite: true });
+        if (!await sync.queue(edit, undefined, { expectedBase })) {
+          setStatus("Favorites couldn’t be updated. Review the sync status and try again.");
+        }
       }
     } finally {
       setBusy(false);
@@ -148,7 +151,7 @@ function DropMessage({ item, sync, failed, local }: { item: LiveDrop; sync: Sync
       {title && <h2>{title}</h2>}
       {editing ? (
         <DropComposer ready={Boolean(sync.store) && !stale} initialText={editing.item.data.text}
-          existingFile={editing.fileName} requiresText={editing.item.data.favorite} onCancel={() => setEditing(undefined)}
+          existingFile={editing.fileName} onCancel={() => setEditing(undefined)}
           onSave={async ({ text, attachment, keepAttachment }) => {
             const base = editing.item;
             const saved = await sync.queue(putDrop(base, {
@@ -176,9 +179,9 @@ function DropMessage({ item, sync, failed, local }: { item: LiveDrop; sync: Sync
               setManualCopy(undefined);
               setEditing({ item, expectedBase, fileName: attachmentId ? fileName ?? "Original attachment" : undefined });
             }} />
-          {Boolean(text.trim()) && <DropActionButton icon="favorite"
+          <DropActionButton icon="favorite"
             label={favorite ? "Remove from Favorites" : "Add to Favorites"} disabled={!canChange}
-            aria-pressed={favorite} onClick={() => void change("favorite")} />}
+            aria-pressed={favorite} onClick={() => void change("favorite")} />
           <DropActionButton icon="delete" label="Delete" disabled={!canChange}
             onClick={() => void change("delete")} />
         </div>

@@ -18,7 +18,7 @@ Both sides can implement against the schemas below immediately. Neither imports 
 
 * Interpret 20 MB as **20,000,000 raw bytes per attachment, inclusive**, rather than 20 MiB. Multipart framing does not count. Use this constant in shared validation, upload enforcement and boundary fixtures.
 * A Drop is the `item` wire entity. It has text, at most one attachment, or both. Editing text, folder or Favorite status preserves the attachment unless the user explicitly removes or replaces it. Attachment bytes and metadata (including the filename) are immutable: replacement uses a fresh attachment ID. Removing the only content requires adding text or explicitly deleting the Drop.
-* Favorites is a shared filter, not a second copy of a Drop. Drops with nonblank text can be favorited, including Drops that also have an attachment. Folders are flat. Deleting a folder unfiles its Drops, so any Favorites in it appear under Uncategorized.
+* Favorites is a shared filter, not a second copy of a Drop. Any valid Drop can be favorited, including one containing only an attachment. See the [file Favorites contract](file-favorites.md) for the implementation boundaries and file lifecycle. Folders are flat. Deleting a folder unfiles its Drops, so any Favorites in it appear under Uncategorized.
 * Device identity and theme are browser preferences, not shared account settings. In IndexedDB keep one settings record per origin/browser profile: `{deviceId,deviceName,theme}`. Generate a UUIDv4 on first setup; `deviceName` is an optional user label (null by default; otherwise 1–255 nonblank characters). `theme` is `system` (default), `light` or `dark`. Settings work offline and survive snapshot replacement. When creating a Drop, a client can copy the current device name into the Drop's `authorDeviceLabel`. Later settings changes do not change earlier labels. Clearing browser data resets the settings. `deviceId` is neither a credential nor a mutation ID.
 
 ## Shared validation schemas
@@ -28,7 +28,7 @@ All structured HTTP bodies and socket messages are JSON. Objects below are close
 | Schema | Fields and constraints |
 |---|---|
 | `FolderData` | `name`: nonblank string, 1–255; optional `color`: `#RRGGBB` hex string or null. Folders are flat; names need not be unique. |
-| `ItemData` | `text`: string, 0–100000; `folderId`: folder ID or null (root); `favorite`: boolean; `attachmentId`: ID or null; optional `title`: nonblank string, 1–255, or null. Favorite puts require nonblank text. The title is stored only while the Drop is a Favorite. |
+| `ItemData` | `text`: string, 0–100000; `folderId`: folder ID or null (root); `favorite`: boolean; `attachmentId`: ID or null; optional `title`: nonblank string, 1–255, or null. All item puts require nonblank text or an attachment. The title is stored only while the Drop is a Favorite. |
 | `FileMeta` | `name`: nonblank display string, 1–255, no control characters, `/` or `\`; `mediaType`: lowercase MIME type/subtype without parameters (use `application/octet-stream` if unknown); `size`: integer 0–20000000 inclusive; `sha256`: 64 lowercase hex digits over the raw bytes. |
 | `Entity` | `{type,id,rev,deleted,data}`. `type` = `folder`, `item` or `attachment`. Live `data` is respectively `FolderData`, `ItemData` or `FileMeta`; tombstones have `deleted:true,data:null`. |
 | `Mutation` | `{storeId,mutationId,type,id,baseRev,op,data}`. `type` = `item` or `folder`; `op` = `put` (full corresponding live data) or `delete` (`data:null`). One target per command. |

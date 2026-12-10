@@ -366,6 +366,118 @@ test("Favorite filters are literal AND predicates with stable title/ID ordering 
   assert.equal((await api.get("/storage/stats")).liveDrops, 6);
 });
 
+test("file-only Favorites survive retries, restart, and unavailable file bytes", { timeout: 10000 }, async (t) => {
+  const api = await fixture(t);
+  const saved = await api.commit(api.command("item", randomUUID(), 0, itemData({ favorite: true, title: "Saved" })));
+  const savedFavorite = saved.change.entities[0];
+  const attachmentId = randomUUID();
+  const id = randomUUID();
+  const bytes = Buffer.from("file content");
+  const data = itemData({ text: "", attachmentId });
+  const starred = { ...data, favorite: true };
+  assertError(await api.mutate(api.command("item", id, 0, starred)), 409, "upload_required");
+  assert.equal((await api.upload(attachmentId, bytes)).status, 200);
+  await api.commit(api.command("item", id, 0, data));
+  const star = api.command("item", id, 1, starred);
+  const foreignOrigin = { origin: "https://other.example" };
+  assertError(await api.send("GET", "/favorites", undefined, foreignOrigin), 403, "forbidden");
+  assertError(await api.send("POST", "/mutations", star, foreignOrigin), 403, "forbidden");
+  assertError(await api.mutate({ ...star, storeId: randomUUID() }), 410, "snapshot_required");
+  const marked = await api.commit(star);
+  assert.deepEqual(await api.commit(star), marked);
+  assertError(await api.mutate({ ...star, mutationId: randomUUID() }), 409, "revision_conflict");
+
+  await api.restart();
+  assert.deepEqual(await api.commit(star), marked);
+  const fileFavorite = marked.change.entities[0];
+  assert.equal(fileFavorite.data.text, "");
+  assert.equal(fileFavorite.data.favorite, true);
+  assert.equal(fileFavorite.data.attachmentId, attachmentId);
+  assert.deepEqual((await api.get("/favorites")).favorites, [fileFavorite, savedFavorite]);
+  assert.deepEqual((await api.get("/favorites?title=note.txt")).favorites, []);
+  assert.deepEqual((await api.get("/favorites?content=file%20content")).favorites, []);
+  assert.deepEqual(await api.get("/storage/stats"), {
+    liveDrops: 2, folders: 0, favorites: 2, liveAttachments: 1,
+    liveAttachmentBytes: bytes.length, stagedUploads: 0, stagedUploadBytes: 0
+  });
+  const downloadPath = `/attachments/${attachmentId}/content?storeId=`;
+  assertError(await api.send("GET", downloadPath + randomUUID()), 410, "snapshot_required");
+  assert.deepEqual((await api.send("GET", downloadPath + api.storeId)).bytes, bytes);
+
+  const [blob] = await readdir(api.blobRoot);
+  await rm(join(api.blobRoot, blob));
+  assert.notEqual((await api.send("GET", downloadPath + api.storeId)).status, 200);
+  assert.deepEqual((await api.get("/favorites")).favorites, [fileFavorite, savedFavorite]);
+  const unstar = api.command("item", id, 2, { ...data, title: null });
+  const removed = await api.commit(unstar);
+  assert.deepEqual(await api.commit(unstar), removed);
+  assert.equal(removed.change.entities[0].data.favorite, false);
+  assert.equal(removed.change.entities[0].data.attachmentId, attachmentId);
+  assert.deepEqual((await api.get("/favorites")).favorites, [savedFavorite]);
+
+  await api.commit(api.command("item", id, 3, starred));
+  await api.commit(api.command("item", id, 4, null));
+  assert.deepEqual((await api.get("/favorites")).favorites, [savedFavorite]);
+  assertError(await api.send("GET", downloadPath + api.storeId), 404, "not_found");
+});
+
+test("file Favorites retain membership through label edits, moves, failed updates and replacement", { timeout: 10000 }, async (t) => {
+  const api = await fixture(t);
+  const id = randomUUID();
+  const originalId = randomUUID();
+  const replacementId = randomUUID();
+  const folderId = randomUUID();
+  const bytes = Buffer.from("original favorite");
+  assert.equal((await api.upload(originalId, bytes, { name: "original.txt" })).status, 200);
+  let data = itemData({ text: "", attachmentId: originalId, favorite: true });
+  await api.commit(api.command("item", id, 0, data));
+  const download = (attachmentId) => api.send("GET", `/attachments/${attachmentId}/content?storeId=${api.storeId}`);
+  const favorites = async () => (await api.get("/favorites")).favorites;
+
+  await api.commit(api.command("folder", folderId, 0, { name: "Before rename" }));
+  data = { ...data, title: "Favorite label", folderId };
+  await api.commit(api.command("item", id, 1, data));
+  await api.commit(api.command("folder", folderId, 1, { name: "After rename" }));
+  const [moved] = await favorites();
+  assert.equal(moved.data.text, "");
+  assert.equal(moved.data.folderId, folderId);
+  assert.equal(moved.data.title, "Favorite label");
+  assert.equal((await api.snapshot()).entities.find((entity) => entity.id === originalId).data.name, "original.txt");
+  assert.deepEqual((await download(originalId)).bytes, bytes);
+
+  const before = await api.snapshot();
+  const replace = api.command("item", id, 2, { ...data, attachmentId: replacementId });
+  assertError(await api.mutate(replace), 409, "upload_required");
+  assert.equal((await api.mutate(api.command("item", id, 2, { ...data, attachmentId: null }))).status, 422);
+  assertError(await api.mutate(api.command("item", id, 1, { ...data, favorite: false })), 409, "revision_conflict");
+  assert.deepEqual(await api.snapshot(), before);
+  assert.deepEqual(await favorites(), [moved]);
+  assert.deepEqual((await download(originalId)).bytes, bytes);
+
+  const replacementBytes = Buffer.from("new favorite bytes");
+  assert.equal((await api.upload(replacementId, replacementBytes, { name: "renamed.txt" })).status, 200);
+  const replaced = await api.commit(replace);
+  assert.deepEqual(await api.commit(replace), replaced);
+  assert.equal((await favorites()).length, 1);
+  assert.equal((await favorites())[0].data.attachmentId, replacementId);
+  assertError(await download(originalId), 404, "not_found");
+  assert.deepEqual((await download(replacementId)).bytes, replacementBytes);
+  await api.restart();
+  assert.deepEqual(await favorites(), [replaced.change.entities[0]]);
+  assert.deepEqual((await download(replacementId)).bytes, replacementBytes);
+
+  await api.commit(api.command("folder", folderId, 2, null));
+  const [unfiled] = await favorites();
+  assert.equal(unfiled.data.folderId, null);
+  assert.equal(unfiled.data.favorite, true);
+  assert.equal(unfiled.data.attachmentId, replacementId);
+  const detached = await api.commit(api.command("item", id, unfiled.rev, {
+    ...data, folderId: null, text: "Retained note", attachmentId: null
+  }));
+  assert.deepEqual(await favorites(), [detached.change.entities[0]]);
+  assertError(await download(replacementId), 404, "not_found");
+});
+
 test("folder deletion and moves preserve live Drops for both commit orderings", { timeout: 10000 }, async (t) => {
   const api = await fixture(t);
   for (const moveFirst of [true, false]) {

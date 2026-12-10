@@ -27,9 +27,7 @@ const itemFields = {
 const hasContent = ({ text, attachmentId }: { text: string; attachmentId: string | null }) =>
   attachmentId !== null || text.trim().length > 0;
 const contentIssue = { path: ["text"], message: "A Drop needs text or an attachment" };
-export const itemDataSchema = z.strictObject(itemFields).refine(hasContent, contentIssue)
-  .refine(({ favorite, text }) => !favorite || text.trim().length > 0,
-    { path: ["text"], message: "A Favorite needs text" });
+export const itemDataSchema = z.strictObject(itemFields).refine(hasContent, contentIssue);
 const storedItemDataSchema = z.strictObject({
   ...itemFields,
   authorDeviceLabel: deviceNameSchema.optional(),

@@ -1,6 +1,6 @@
-# Drops home: mobile disclosures
+# Drops home: search and composer disclosures
 
-On the exact home route (`/`), use the existing `(max-width: 47.99rem)` breakpoint in `apps/web/src/styles.css`. On a fresh mobile visit, show two icon-only buttons in the page header, with both panels collapsed. The buttons remain available when either panel is open. Each controls only its own panel; both can be open together.
+On the exact home route (`/`), both panels start collapsed at every viewport width. The icon-only Find Drop button is in the page header. The icon-only New Drop button is right-aligned in the home footer, below the timeline and composer and above the navigation on mobile. Both buttons remain available when either panel is open. Each controls only its own panel; both can be open together.
 
 | Button icon | Stable accessible name | Panel and focus target when opened |
 | --- | --- | --- |
@@ -11,14 +11,15 @@ Use native `type="button"` controls with decorative icons hidden from assistive 
 
 ## Search, drafts, and resizing
 
-- Keep `dropSearch` in `apps/web/src/App.tsx` as the single query for the input, timeline, and empty state. Crossing the breakpoint preserves the exact text. When entering mobile with an active query (`dropSearch.trim()` is nonempty), expand search even if it was previously collapsed. Explicitly closing search clears the query and restores the unfiltered timeline in the same interaction. Clearing text while typing leaves the input open.
-- Keep the existing `NewDropComposer` and its file input mounted in place. Hiding the home form or changing viewport width preserves unsent text and the selected file. Reopening shows the same draft. No separate mobile form is needed.
-- Above the breakpoint, hide both buttons and always show both panels in their current desktop positions. Remember each mobile disclosure's open state when switching widths. On narrowing, also keep a panel open if focus is inside it. Resizing alone does not move focus unless the focused element would disappear: when widening with focus on a mobile button, transfer focus to its corresponding input or textarea.
+- Keep `dropSearch` in `apps/web/src/App.tsx` as the single query for the input, timeline, and empty state. Resizing preserves the exact text. Explicitly closing search clears the query and restores the unfiltered timeline in the same interaction. Clearing text while typing leaves the input open.
+- Keep the existing `NewDropComposer` mounted in place. Hiding the home form or changing viewport width preserves unsent text and the selected attachment. Reopening shows the same draft.
+- Both buttons stay mounted when switching widths. Resizing preserves each panel's open state and leaves focus where it is.
 - Apply these rules only when `onDropHome` is true. On `/quick-drop`, the existing composer is visible at every width regardless of the home envelope's state. Other routes and route-change heading focus retain their current behavior.
 
 ## Acceptance checks
 
-1. At the breakpoint, open both panels by keyboard, then close either. Verify its focus and expanded state, and that the other panel is unaffected.
+1. At mobile and desktop widths, open both panels by keyboard, then close either. Verify its focus and expanded state, and that the other panel is unaffected.
 2. Search on desktop, narrow the viewport, and confirm the exact query and its filtered results remain visible. Close search and confirm the full timeline returns.
 3. Enter draft text and select a file. Collapse the form, widen, then narrow and reopen. Confirm both draft values survive and neither transition submits the form.
-4. Above the breakpoint, verify the existing desktop layout with no disclosure buttons in the tab order. On mobile, collapse the home composer and navigate to `/quick-drop`; verify the form is immediately available.
+4. Verify Find Drop is in the header and a single New Drop button is right-aligned below the timeline and composer at both widths. On mobile, verify the footer sits above the navigation. With New Drop focused, cross the breakpoint and confirm focus stays on the same button.
+5. With the home composer collapsed, navigate to `/quick-drop` and verify the form is immediately available at both widths.

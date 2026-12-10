@@ -157,9 +157,26 @@ body {
   display: none;
 }
 
-.drop-home-actions:not([hidden]) {
+.drop-home > .page-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.5rem;
+}
+
+.drop-home > .page-header p {
+  grid-column: 1 / -1;
+}
+
+.drop-home-actions {
   display: flex;
   gap: 0.5rem;
+}
+
+.drop-home-footer {
+  flex: none;
+  justify-content: flex-end;
+  padding-block: 0.5rem;
 }
 
 .drop-home-actions button:focus-visible {
@@ -605,17 +622,6 @@ body {
 
   .shell-drop-home > main {
     grid-row: 2;
-  }
-
-  .drop-home > .page-header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 0.5rem;
-  }
-
-  .drop-home > .page-header p {
-    grid-column: 1 / -1;
   }
 
   .shell-sidebar {

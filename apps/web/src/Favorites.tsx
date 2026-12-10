@@ -59,7 +59,9 @@ export function Favorites({ sync, navigate }: {
     try {
       const expectedBase = editBase(item, sync.sources.get(entityKey(item)));
       if (await sync.queue(putDrop(item, { favorite: false, title: null }), undefined, { expectedBase })) {
-        setStatus("Favorite removed. The original Drop is still in Drops.");
+        setStatus("Favorite removal queued. The original Drop is still in Drops.");
+      } else {
+        setStatus("Favorite couldn’t be removed. Review the sync status and try again.");
       }
     } finally {
       setRemoving(undefined);
@@ -112,23 +114,27 @@ export function Favorites({ sync, navigate }: {
       <div className="favorites-status" role="status">{status}</div>
       {items.length ? items.map((item) => {
         const placement = folders.find(({ id }) => id === item.data.folderId);
-        const attachment = item.data.attachmentId && sync.entities.get(entityKey({ type: "attachment", id: item.data.attachmentId }));
+        const { title, text, attachmentId } = item.data;
+        const hasText = Boolean(text.trim());
+        const attachment = attachmentId && sync.entities.get(entityKey({ type: "attachment", id: attachmentId }));
         const file = attachment && attachment.type === "attachment" && !attachment.deleted ? attachment : undefined;
+        const fileName = file?.data.name ?? "Attachment unavailable";
+        const fileOnly = !hasText && Boolean(attachmentId);
         const sources = sync.sources.get(entityKey(item));
         const pending = sources?.at(-1);
         const expectedBase = editBase(item, sources);
         return (
           <article className="glass settings-panel favorites-panel" key={item.id}>
             <div>
-              <h2>{item.data.title ?? "Favorite"}</h2>
+              <h2>{title ?? (fileOnly ? fileName : "Favorite")}</h2>
               <p>{placement ? <FolderName folder={placement} /> : "Uncategorized"}
                 {pending && (pending === sync.sending ? " · Syncing" : " · Pending sync")}</p>
             </div>
             <div className="drop-content">
-              <DropMarkdown text={item.data.text} />
+              {hasText && <DropMarkdown text={text} />}
               {file && <AttachmentPreview key={`${storeId}:${file.id}`} id={file.id} file={file.data}
                 storeId={storeId} connection={sync.connection} openAttachment={sync.openAttachment} />}
-              {file && <p className="drop-attachment-name">{file.data.name}</p>}
+              {attachmentId && (!fileOnly || title) && <p className="drop-attachment-name">{fileName}</p>}
             </div>
             <div className="favorites-actions drop-actions-end">
               <a className="settings-button drop-icon-button" href={`/drops/${item.id}`}
@@ -137,9 +143,9 @@ export function Favorites({ sync, navigate }: {
               </a>
               {file && <DropActionButton icon="download" label={`Download ${file.data.name}`} onClick={async () => {
                 setStatus("");
-                setStatus(await downloadAttachment(sync.openAttachment, file.id, file.data.name));
+                setStatus(await downloadAttachment(sync.openAttachment, file.id, file.data.name) || "Download requested.");
               }} />}
-              <DropActionButton icon="copy" label="Copy text" onClick={() => void copyText(item.data.text)} />
+              {hasText && <DropActionButton icon="copy" label="Copy text" onClick={() => void copyText(text)} />}
               <DropActionButton icon="edit" label="Edit" disabled={Boolean(editor)}
                 onClick={() => setEditor({ kind: "edit", storeId, item, expectedBase })} />
               <DropActionButton icon="move" label="Move" disabled={Boolean(editor)}
@@ -152,7 +158,7 @@ export function Favorites({ sync, navigate }: {
       }) : <section className="glass empty-panel">
         <h2>{folder !== "all" || title || content ? "No matching Favorites" : "No Favorites yet"}</h2>
         <p>{title || content ? "Try changing your title or content filters." :
-          folder === "all" ? "Add a Drop with text to Favorites from Drops." : "There are no Favorites in this view."}</p>
+          folder === "all" ? "Use the star on any Drop to add it to Favorites." : "There are no Favorites in this view."}</p>
       </section>}
     </div>
   );
@@ -202,8 +208,8 @@ function FavoriteEditor({ editor, folders, sync, onClose, onSaved }: {
           title: String(fields.get("title")).trim() || null, text: String(fields.get("text"))
         };
         const edit = putDrop(editor.item, changes);
-        if (!edit.data.text.trim() || !itemDataSchema.safeParse(edit.data).success) {
-          return setError("Enter Favorite text of up to 100,000 characters. The optional title can be up to 255 characters.");
+        if (!itemDataSchema.safeParse(edit.data).success) {
+          return setError("Include text or an attachment. Text can be up to 100,000 characters and the optional title up to 255.");
         }
         if (await sync.queue(edit, undefined, { expectedBase })) onSaved(editor.kind === "move" ? "Favorite moved." : "Favorite updated.");
       }
@@ -253,7 +259,9 @@ function FavoriteEditor({ editor, folders, sync, onClose, onSaved }: {
           </label>
         ) : <>
           <label className="settings-field">Title (optional)<input name="title" defaultValue={editor.item.data.title ?? ""} /></label>
-          <label className="settings-field">Content<textarea name="text" rows={5} required defaultValue={editor.item.data.text} /></label>
+          <label className="settings-field">Content
+            <textarea name="text" rows={5} required={!editor.item.data.attachmentId} defaultValue={editor.item.data.text} />
+          </label>
           <p>Changes to the content also update the original Drop.</p>
         </>}
       </fieldset>

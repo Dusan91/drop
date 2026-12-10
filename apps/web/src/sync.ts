@@ -1,6 +1,6 @@
 import { entitySchema, socketEventSchema } from "@drop/contracts";
 import { fetchChanges, fetchSnapshot, submitMutation, SyncApiError, uploadAttachment } from "./sync-api";
-import { canRetry, outboxFailures } from "./sync-model";
+import { canRetry, outboxFailures, requeueRejectedFileFavorites } from "./sync-model";
 import type { OutboxEntry, Replica, SyncFailure } from "./sync-model";
 import { applyChanges, installSnapshot, readFile, readReplica, saveEntry } from "./sync-storage";
 
@@ -131,6 +131,12 @@ export function watchSync(onState: (view: SyncView) => void) {
 
   async function synchronize(signal: AbortSignal) {
     let replica = await catchUp(signal);
+    const recovered = requeueRejectedFileFavorites(replica);
+    for (const entry of recovered) {
+      signal.throwIfAborted();
+      await saveEntry(entry);
+    }
+    if (recovered.length) replica = await readReplica();
     connection = "connected";
     error = undefined;
     await publish();

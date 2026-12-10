@@ -311,8 +311,13 @@ test("Favorites and folder changes preserve Drops and replay as committed sync e
     const fileOnlyId = randomUUID();
     const fileOnly = mutation("item", fileOnlyId, 0, { ...firstData, text: "", favorite: true });
     const rejected = await request("POST", "/mutations", fileOnly);
-    assert.equal(rejected.statusCode, 422);
-    assert.equal(apiErrorSchema.parse(rejected.json()).error.details.field, "data.text");
+    assert.equal(rejected.statusCode, 409);
+    assert.equal(apiErrorSchema.parse(rejected.json()).error.code, "attachment_in_use");
+    const empty = await request("POST", "/mutations", {
+      ...fileOnly, data: { ...fileOnly.data, attachmentId: null }
+    });
+    assert.equal(empty.statusCode, 422);
+    assert.equal(apiErrorSchema.parse(empty.json()).error.details.field, "data.text");
     const ordinaryId = randomUUID();
     await commit(mutation("item", ordinaryId, 0, {
       text: "Ordinary Drop", folderId, attachmentId: null, favorite: false

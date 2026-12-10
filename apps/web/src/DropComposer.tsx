@@ -20,11 +20,10 @@ export function NewDropComposer({ sync, deviceName }: { sync: Sync; deviceName: 
   return <DropComposer ready={Boolean(sync.store)} onSave={submit} />;
 }
 
-export function DropComposer({ ready, initialText = "", existingFile, requiresText = false, onSave, onCancel }: {
+export function DropComposer({ ready, initialText = "", existingFile, onSave, onCancel }: {
   ready: boolean;
   initialText?: string;
   existingFile?: string;
-  requiresText?: boolean;
   onSave: (draft: Draft) => Promise<boolean>;
   onCancel?: () => void;
 }) {
@@ -58,10 +57,6 @@ export function DropComposer({ ready, initialText = "", existingFile, requiresTe
     if ((!text.trim() && !file && !keepAttachment) ||
       (text.length > 100_000 && Array.from(text).length > 100_000)) {
       setStatus("Enter up to 100,000 characters and include text or an attachment.");
-      return;
-    }
-    if (requiresText && !text.trim()) {
-      setStatus("Favorites need text. Remove this Drop from Favorites before saving it with only an attachment.");
       return;
     }
     submitting.current = true;

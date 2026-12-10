@@ -53,8 +53,6 @@ const icons: Record<IconName, string> = {
   envelope: "M3 5h18v14H3z M3 6l9 7 9-7",
 };
 
-const mobileHomeQuery = "(max-width: 47.99rem)";
-
 function Icon({ name }: { name: IconName }) {
   return (
     <svg
@@ -115,51 +113,18 @@ function currentPath() {
 export function App() {
   const [path, setPath] = useState(currentPath);
   const [dropSearch, setDropSearch] = useState("");
-  const [isMobile, setIsMobile] = useState(
-    () => window.matchMedia(mobileHomeQuery).matches,
-  );
   const [searchOpen, setSearchOpen] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const sync = useSync();
   const deviceSettings = useDeviceSettings();
   const heading = useRef<HTMLHeadingElement>(null);
   const previousPath = useRef(path);
-  const searchButton = useRef<HTMLButtonElement>(null);
-  const composerButton = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const composerPanel = useRef<HTMLDivElement>(null);
   const revealFocus = useRef<"search" | "composer" | null>(null);
   const page = panelFor(path);
   const onDropHome = path === "/";
   const searchingDrops = onDropHome && Boolean(dropSearch.trim());
-  const showSearch = !isMobile || searchOpen || searchingDrops;
-  const showComposer = !isMobile || composerOpen;
-
-  useLayoutEffect(() => {
-    const media = window.matchMedia(mobileHomeQuery);
-
-    function onBreakpointChange({ matches }: MediaQueryListEvent) {
-      if (onDropHome) {
-        const focused = document.activeElement;
-        if (matches) {
-          if (searchingDrops || focused === searchInput.current) {
-            setSearchOpen(true);
-          }
-          if (composerPanel.current?.contains(focused)) {
-            setComposerOpen(true);
-          }
-        } else if (focused === searchButton.current) {
-          revealFocus.current = "search";
-        } else if (focused === composerButton.current) {
-          revealFocus.current = "composer";
-        }
-      }
-      setIsMobile(matches);
-    }
-
-    media.addEventListener("change", onBreakpointChange);
-    return () => media.removeEventListener("change", onBreakpointChange);
-  }, [onDropHome, searchingDrops]);
 
   useLayoutEffect(() => {
     const target = revealFocus.current;
@@ -167,7 +132,7 @@ export function App() {
     if (!onDropHome) return;
     if (target === "search") searchInput.current?.focus();
     if (target === "composer") composerPanel.current?.querySelector("textarea")?.focus();
-  }, [isMobile, onDropHome, showSearch, showComposer]);
+  }, [onDropHome, searchOpen, composerOpen]);
 
   useEffect(() => {
     function onHistoryChange() {
@@ -187,22 +152,22 @@ export function App() {
   }, [page.title, path]);
 
   function toggleSearch(event: MouseEvent<HTMLButtonElement>) {
-    if (showSearch) {
+    if (searchOpen) {
       setDropSearch("");
       event.currentTarget.focus();
     } else {
       revealFocus.current = "search";
     }
-    setSearchOpen(!showSearch);
+    setSearchOpen(!searchOpen);
   }
 
   function toggleComposer(event: MouseEvent<HTMLButtonElement>) {
-    if (showComposer) {
+    if (composerOpen) {
       event.currentTarget.focus();
     } else {
       revealFocus.current = "composer";
     }
-    setComposerOpen(!showComposer);
+    setComposerOpen(!composerOpen);
   }
 
   function navigate(event: MouseEvent<HTMLAnchorElement>) {
@@ -261,28 +226,16 @@ export function App() {
               {page.heading ?? page.title}
             </h1>
             {onDropHome && (
-              <div className="drop-home-actions" hidden={!isMobile}>
+              <div className="drop-home-actions">
                 <button
-                  ref={searchButton}
                   type="button"
                   className="settings-button drop-icon-button"
                   aria-label="Find Drop"
                   aria-controls="drop-home-search"
-                  aria-expanded={showSearch}
+                  aria-expanded={searchOpen}
                   onClick={toggleSearch}
                 >
                   <Icon name="search" />
-                </button>
-                <button
-                  ref={composerButton}
-                  type="button"
-                  className="settings-button drop-icon-button"
-                  aria-label="New Drop"
-                  aria-controls="drop-home-composer"
-                  aria-expanded={showComposer}
-                  onClick={toggleComposer}
-                >
-                  <Icon name="envelope" />
                 </button>
               </div>
             )}
@@ -302,7 +255,7 @@ export function App() {
             <div
               id="drop-home-search"
               className="settings-field drop-find"
-              hidden={!showSearch}
+              hidden={!searchOpen}
             >
               <input
                 ref={searchInput}
@@ -310,10 +263,7 @@ export function App() {
                 aria-label="Find Drop"
                 placeholder="Find Drop"
                 value={dropSearch}
-                onChange={(event) => {
-                  setDropSearch(event.currentTarget.value);
-                  if (isMobile) setSearchOpen(true);
-                }}
+                onChange={(event) => setDropSearch(event.currentTarget.value)}
               />
             </div>
           )}
@@ -336,13 +286,27 @@ export function App() {
             id={onDropHome ? "drop-home-composer" : undefined}
             ref={composerPanel}
             className={onDropHome ? "drop-composer-below" : undefined}
-            hidden={onDropHome ? !showComposer : path !== "/quick-drop"}
+            hidden={onDropHome ? !composerOpen : path !== "/quick-drop"}
           >
             <NewDropComposer
               sync={sync}
               deviceName={deviceSettings.deviceName}
             />
           </div>
+          {onDropHome && (
+            <div className="drop-home-actions drop-home-footer">
+              <button
+                type="button"
+                className="settings-button drop-icon-button"
+                aria-label="New Drop"
+                aria-controls="drop-home-composer"
+                aria-expanded={composerOpen}
+                onClick={toggleComposer}
+              >
+                <Icon name="envelope" />
+              </button>
+            </div>
+          )}
         </div>
       </main>
     </div>

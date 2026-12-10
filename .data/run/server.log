@@ -1,3 +1,3 @@
-(node:8776) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(node:6808) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-{"level":30,"time":1796801397637,"pid":8776,"hostname":"Dusans-MacBook-Pro.local","msg":"Server listening at http://127.0.0.1:3200"}
+{"level":30,"time":1796886569510,"pid":6808,"hostname":"Dusans-MacBook-Pro.local","msg":"Server listening at http://127.0.0.1:3200"}
